@@ -622,6 +622,20 @@ export const SECCIONES_AYUDA = [
         ],
       },
       {
+        titulo: "Mensualidad del sistema",
+        roles: ["soporte"],
+        pasos: [
+          "En Datos Empresa, tarjeta «Mensualidad del sistema», elige «Aviso de pago», indica la fecha de suspensión y, si quieres, un mensaje (por ejemplo, a dónde pagar). Presiona «Guardar».",
+          "Desde ese momento todos los usuarios ven un aviso amarillo arriba con la fecha. Ese día el sistema se bloquea solo.",
+          "Para bloquear de inmediato elige «Bloqueado» y confirma con el segundo click.",
+          "Cuando paguen, elige «Al día» y guarda: el acceso vuelve en cuanto los usuarios presionen «Volver a verificar» o recarguen.",
+        ],
+        notas: [
+          "Bloqueado, los usuarios pueden iniciar sesión pero solo ven la pantalla «Servicio suspendido», y el servidor no les entrega ningún dato. Soporte nunca se bloquea.",
+          "Cada empresa tiene su propio sistema: el estado se cambia entrando como soporte al sistema de esa empresa.",
+        ],
+      },
+      {
         titulo: "Gestión de Personal",
         pasos: [
           "Presiona «Nuevo Usuario», escribe el nombre, el usuario, la contraseña y asigna el rol.",

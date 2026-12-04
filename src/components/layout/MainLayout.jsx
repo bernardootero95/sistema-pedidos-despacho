@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { Outlet, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/useAuth";
+import { useSuscripcion } from "../../context/useSuscripcion";
+import { SuscripcionBanner } from "../../modules/subscription/components/SuscripcionBanner";
+import { ServicioSuspendidoScreen } from "../../modules/subscription/components/ServicioSuspendidoScreen";
 import { tenantConfig } from "../../config/tenant";
 import { TenantLogo } from "../brand/TenantLogo";
 import { Footer } from "./Footer"; // <-- Asegúrate de ajustar esta ruta donde hayas guardado Footer.jsx
@@ -11,6 +14,7 @@ import { LogOut, Menu, X } from "lucide-react";
 
 export const MainLayout = () => {
   const { user, logout } = useAuth();
+  const { estado: suscripcion, recargar: recargarSuscripcion } = useSuscripcion();
   const navigate = useNavigate();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
@@ -20,6 +24,17 @@ export const MainLayout = () => {
   };
 
   const visibleMenuItems = getMenuVisible(MENU_ITEMS, user?.rol);
+
+  // Soporte nunca se bloquea: es quien reactiva la empresa.
+  if (suscripcion?.bloqueado && user?.rol !== "soporte") {
+    return (
+      <ServicioSuspendidoScreen
+        mensaje={suscripcion.mensaje}
+        onReintentar={recargarSuscripcion}
+        onLogout={handleLogout}
+      />
+    );
+  }
 
   return (
     <div className="flex h-screen bg-slate-50 overflow-hidden relative">
@@ -120,6 +135,10 @@ export const MainLayout = () => {
             <ProfileMenu />
           </div>
         </header>
+
+        <div className="shrink-0">
+          <SuscripcionBanner estado={suscripcion} />
+        </div>
 
         {/* Área de scroll principal modificada para incluir el Footer */}
         <main className="flex-1 overflow-y-auto bg-slate-50 flex flex-col">
