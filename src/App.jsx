@@ -1,5 +1,6 @@
 import { AuthProvider } from "./context/AuthProvider";
 import { SettingsProvider } from "./context/SettingsProvider";
+import { SuscripcionProvider } from "./context/SuscripcionProvider";
 import { ToastProvider } from "./context/ToastProvider";
 import { AppRouter } from "./routes/AppRouter";
 import { ToastContainer } from "./components/ui/ToastContainer";
@@ -10,9 +11,11 @@ export default function App() {
     <ToastProvider>
       <AuthProvider>
         <SettingsProvider>
-          <ErrorBoundary>
-            <AppRouter />
-          </ErrorBoundary>
+          <SuscripcionProvider>
+            <ErrorBoundary>
+              <AppRouter />
+            </ErrorBoundary>
+          </SuscripcionProvider>
         </SettingsProvider>
       </AuthProvider>
       <ToastContainer />
