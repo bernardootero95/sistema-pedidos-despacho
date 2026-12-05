@@ -24,13 +24,42 @@ type Accion = 'facturar' | 'anular'
 // Roles que pueden emitir/anular manualmente (botón en el detalle del pedido).
 const ROLES_FACTURACION_MANUAL = ['soporte', 'gerencia']
 
+// IngeFact acepta un solo envío a la DIAN a la vez por empresa: si hay otro
+// en curso responde 409 de inmediato con esta cabecera y Retry-After (ver
+// envio_exclusivo.py en IngeFact). Es pasajero, a diferencia de los 409 de
+// negocio ("ya enviada", "supera lo disponible").
+const CABECERA_ERROR_INGEFACT = 'X-Ingefact-Error'
+const CODIGOS_OCUPADO = ['envio_en_curso', 'envios_saturados']
+// Tope de espera por llamada ocupada: deja margen dentro del timeout de 60 s
+// con que pg_net llama a esta función.
+const ESPERA_MAXIMA_OCUPADO_MS = 40_000
+
+// Cola de reintentos automáticos (reintentar_facturacion_ingefact, cada 2
+// min): tope de intentos por pedido y tiempo de trabajo por llamada.
+const MAX_REINTENTOS_AUTOMATICOS = 10
+const PRESUPUESTO_REINTENTOS_MS = 90_000
+const LOTE_REINTENTOS = 30
+
 class IngefactError extends Error {
   status: number
-  constructor(status: number, message: string) {
+  // Segundos sugeridos por IngeFact (Retry-After) cuando está ocupado.
+  reintentarEnSegundos: number | null
+  constructor(status: number, message: string, reintentarEnSegundos: number | null = null) {
     super(message)
     this.status = status
+    this.reintentarEnSegundos = reintentarEnSegundos
+  }
+
+  // IngeFact rechazó la llamada sin procesarla porque la empresa tenía otro
+  // envío en curso: es seguro reintentar sin intervención. Los errores de red
+  // o 5xx a mitad de un envío NO: la DIAN pudo haberlo recibido, así que los
+  // revisa una persona.
+  get ocupado() {
+    return this.reintentarEnSegundos !== null
   }
 }
+
+const esperar = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 // Los errores de FastAPI llegan como {"detail": "mensaje"} (HTTPException) o
 // {"detail": [{"msg": "...", ...}, ...]} (error de validación de Pydantic).
@@ -43,20 +72,49 @@ function extraerMensajeError(body: any): string {
   return 'Error al comunicarse con IngeFact.'
 }
 
-async function ingefact(path: string, options: RequestInit = {}) {
-  const res = await fetch(`${INGEFACT_API_URL}/api/v1/external/v1${path}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      'X-API-Key': INGEFACT_API_KEY,
-      ...(options.headers || {}),
-    },
-  })
-  const body = await res.json().catch(() => null)
-  if (!res.ok) {
-    throw new IngefactError(res.status, extraerMensajeError(body))
+async function llamarIngefact(path: string, options: RequestInit) {
+  let res: Response
+  try {
+    res = await fetch(`${INGEFACT_API_URL}/api/v1/external/v1${path}`, {
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        'X-API-Key': INGEFACT_API_KEY,
+        ...(options.headers || {}),
+      },
+    })
+  } catch (error: any) {
+    throw new IngefactError(502, error?.message || 'No se pudo conectar con IngeFact.')
   }
-  return body
+
+  const body = await res.json().catch(() => null)
+  if (res.ok) return body
+
+  const codigo = res.headers.get(CABECERA_ERROR_INGEFACT)
+  if (res.status === 409 && codigo && CODIGOS_OCUPADO.includes(codigo)) {
+    const segundos = Number(res.headers.get('Retry-After')) || 2
+    throw new IngefactError(409, extraerMensajeError(body), segundos)
+  }
+  throw new IngefactError(res.status, extraerMensajeError(body))
+}
+
+// Llamada a IngeFact que espera y reintenta mientras la empresa tenga otro
+// envío en curso (409 pasajero), hasta ESPERA_MAXIMA_OCUPADO_MS. Los demás
+// errores se propagan de inmediato.
+async function ingefact(path: string, options: RequestInit = {}) {
+  const inicio = Date.now()
+  while (true) {
+    try {
+      return await llamarIngefact(path, options)
+    } catch (error) {
+      if (!(error instanceof IngefactError) || !error.ocupado) throw error
+      // Retry-After + un poco de azar para que los pedidos en espera no
+      // vuelvan a chocar todos en el mismo instante.
+      const espera = error.reintentarEnSegundos! * 1000 + Math.random() * 1500
+      if (Date.now() - inicio + espera > ESPERA_MAXIMA_OCUPADO_MS) throw error
+      await esperar(espera)
+    }
+  }
 }
 
 // Nombre a mostrar: razón social si es persona jurídica, o nombre completo
@@ -179,12 +237,58 @@ async function resolverClienteIngefact(supabaseAdmin: SupabaseClient, cliente: a
   return ingefactClienteId
 }
 
+// Estados de una factura de IngeFact que todavía se pueden editar y enviar.
+const ESTADOS_BORRADOR = ['borrador', 'rechazada']
+
+// Crea (o reusa) el borrador del pedido en IngeFact y lo envía a la DIAN.
+//
+// El borrador se guarda en el pedido apenas se crea: si el envío falla
+// (IngeFact ocupado, red), el reintento lo reescribe y lo envía en vez de
+// dejar un borrador huérfano por intento. Si el intento anterior sí alcanzó a
+// emitirlo (la respuesta se perdió), se adopta tal cual sin reenviar.
+async function emitirBorrador(
+  supabaseAdmin: SupabaseClient,
+  pedido: any,
+  contenidoFactura: string,
+  metodoPago: string,
+) {
+  let borradorId: string | null = null
+
+  if (pedido.ingefact_borrador_id) {
+    try {
+      const existente = await ingefact(`/facturas/${pedido.ingefact_borrador_id}`)
+      if (!ESTADOS_BORRADOR.includes(existente.estado)) return existente
+      await ingefact(`/facturas/${existente.id}`, { method: 'PUT', body: contenidoFactura })
+      borradorId = existente.id
+    } catch (error) {
+      // Borrado en IngeFact: se crea uno nuevo. Cualquier otro error se
+      // propaga y el borrador queda guardado para el siguiente intento.
+      if (!(error instanceof IngefactError) || error.status !== 404) throw error
+    }
+  }
+
+  if (!borradorId) {
+    const borrador = await ingefact('/facturas', { method: 'POST', body: contenidoFactura })
+    borradorId = borrador.id
+    await supabaseAdmin
+      .from('pedidos_cabecera')
+      .update({ ingefact_borrador_id: borradorId })
+      .eq('id', pedido.id)
+  }
+
+  return await ingefact(`/facturas/${borradorId}/enviar`, {
+    method: 'POST',
+    body: JSON.stringify({ forma_pago: '1', metodo_pago: metodoPago }),
+  })
+}
+
 async function facturar(supabaseAdmin: SupabaseClient, pedidoId: string) {
   const { data: pedido, error: pedidoError } = await supabaseAdmin
     .from('pedidos_cabecera')
     .select(`
       id,
       total,
+      ingefact_borrador_id,
       clientes ( id, tipo_identificacion, numero_identificacion, digito_verificacion, primer_nombre, primer_apellido, razon_social, correo, telefono, ingefact_cliente_id ),
       detalles:pedidos_detalle ( cantidad, precio_unitario, iva_porcentaje, inc_porcentaje, producto_id, producto:productos ( codigo, nombre ) )
     `)
@@ -202,23 +306,19 @@ async function facturar(supabaseAdmin: SupabaseClient, pedidoId: string) {
 
   const ingefactClienteId = await resolverClienteIngefact(supabaseAdmin, pedido.clientes)
 
-  const borrador = await ingefact('/facturas', {
-    method: 'POST',
-    body: JSON.stringify({
-      cliente_id: ingefactClienteId,
-      // Fecha de EMISIÓN de la factura (hoy), no la del pedido: un pedido
-      // puede tomarse, entregarse y facturarse en tres días distintos --
-      // fecha_pedido/fecha_entrega quedan en pedidos_cabecera, la fecha de
-      // factura la marca ingefact_enviado_en (guardado más abajo).
-      fecha: fechaHoyBogota(),
-      lineas: (pedido.detalles || []).map(lineaFactura),
-    }),
+  const contenidoFactura = JSON.stringify({
+    cliente_id: ingefactClienteId,
+    // Fecha de EMISIÓN de la factura (hoy), no la del pedido: un pedido
+    // puede tomarse, entregarse y facturarse en tres días distintos --
+    // fecha_pedido/fecha_entrega quedan en pedidos_cabecera, la fecha de
+    // factura la marca ingefact_enviado_en (guardado más abajo). En un
+    // reintento se reescribe el borrador para que salga con la fecha del
+    // día en que de verdad se emite.
+    fecha: fechaHoyBogota(),
+    lineas: (pedido.detalles || []).map(lineaFactura),
   })
 
-  const enviada = await ingefact(`/facturas/${borrador.id}/enviar`, {
-    method: 'POST',
-    body: JSON.stringify({ forma_pago: '1', metodo_pago: medioPagoDian(pagos || []) }),
-  })
+  const enviada = await emitirBorrador(supabaseAdmin, pedido, contenidoFactura, medioPagoDian(pagos || []))
 
   // Si el pedido ya tuvo una factura anulada, la nueva la reemplaza: el
   // antes/después queda en `auditoria` por el trigger de pedidos_cabecera.
@@ -226,6 +326,8 @@ async function facturar(supabaseAdmin: SupabaseClient, pedidoId: string) {
     .from('pedidos_cabecera')
     .update({
       ingefact_factura_id: enviada.id,
+      ingefact_borrador_id: null,
+      ingefact_reintentos: 0,
       ingefact_numero_factura: enviada.numero_completo,
       // Para el QR de consulta DIAN en la factura impresa.
       ingefact_cufe: enviada.cufe ?? null,
@@ -286,6 +388,9 @@ async function anular(supabaseAdmin: SupabaseClient, pedidoId: string) {
       ingefact_nota_credito_id: nota?.id ?? null,
       ingefact_numero_nota_credito: nota?.numero_completo ?? null,
       ingefact_anulado_en: new Date().toISOString(),
+      // Una nueva factura de este pedido (si vuelve a entregarse) es otra
+      // emisión: se evalúa y reserva de nuevo contra el límite.
+      ingefact_cupo_desde: null,
       ingefact_estado: 'anulada',
       ingefact_error: null,
       ingefact_en_curso_desde: null,
@@ -325,16 +430,74 @@ async function ejecutar(
       ? await facturar(supabaseAdmin, pedidoId)
       : await anular(supabaseAdmin, pedidoId)
   } catch (error: any) {
+    // Solo la emisión automática entra a la cola de reintentos: un error del
+    // botón manual lo ve la persona, que decide si reintenta (y al hacerlo
+    // vuelve a habilitar los reintentos automáticos del pedido).
+    const reintentable =
+      automatico && accion === 'facturar' && error instanceof IngefactError && error.ocupado
     await supabaseAdmin
       .from('pedidos_cabecera')
       .update({
         ingefact_estado: accion === 'facturar' ? 'error_facturacion' : 'error_anulacion',
         ingefact_error: error.message || 'Error desconocido.',
         ingefact_en_curso_desde: null,
+        ingefact_reintentable: reintentable,
+        ...(automatico ? {} : { ingefact_reintentos: 0 }),
       })
       .eq('id', pedidoId)
     throw error
   }
+}
+
+// Procesa la cola de errores pasajeros de la emisión automática, de a un
+// pedido a la vez (IngeFact acepta un envío a la vez por empresa). La llama
+// reintentar_facturacion_ingefact() cada 2 minutos vía pg_cron. Los pedidos
+// ya tienen su cupo reservado (ingefact_cupo_desde): no vuelven a pasar por
+// el límite ni suman en el día en que por fin se emiten.
+async function reintentarPendientes(supabaseAdmin: SupabaseClient) {
+  const inicio = Date.now()
+
+  const { data: config } = await supabaseAdmin
+    .from('configuracion_sistema')
+    .select('facturacion_automatica_activo')
+    .single()
+  if (!config?.facturacion_automatica_activo) return { procesados: 0, facturados: 0 }
+
+  const { data: pendientes, error } = await supabaseAdmin
+    .from('pedidos_cabecera')
+    .select('id, ingefact_reintentos')
+    .eq('ingefact_estado', 'error_facturacion')
+    .eq('ingefact_reintentable', true)
+    .eq('estado', 'entregado')
+    .is('eliminado', null)
+    .lt('ingefact_reintentos', MAX_REINTENTOS_AUTOMATICOS)
+    .order('actualizado', { ascending: true })
+    .limit(LOTE_REINTENTOS)
+  if (error) throw new IngefactError(500, error.message)
+
+  let procesados = 0
+  let facturados = 0
+  for (const pendiente of pendientes || []) {
+    if (Date.now() - inicio > PRESUPUESTO_REINTENTOS_MS) break
+
+    await supabaseAdmin
+      .from('pedidos_cabecera')
+      .update({ ingefact_reintentos: pendiente.ingefact_reintentos + 1 })
+      .eq('id', pendiente.id)
+
+    procesados++
+    try {
+      await ejecutar(supabaseAdmin, pendiente.id, 'facturar', false, true)
+      facturados++
+    } catch (error) {
+      console.error('Reintento de facturación fallido', pendiente.id, error)
+    }
+    await reconciliar(supabaseAdmin, pendiente.id, 'facturar').catch((error) => {
+      console.error('No se pudo reconciliar la facturación del pedido', pendiente.id, error)
+    })
+  }
+
+  return { procesados, facturados }
 }
 
 // Si el estado del pedido cambió mientras la operación estaba en curso (ej.
@@ -428,6 +591,12 @@ serve(async (req) => {
     }
 
     const { pedido_id, accion = 'facturar' } = await req.json()
+
+    if (accion === 'reintentar_pendientes') {
+      if (!esAutomatico) return responder({ error: 'Acción inválida.' }, 400)
+      return responder(await reintentarPendientes(supabaseAdmin), 200)
+    }
+
     if (!pedido_id) {
       return responder({ error: 'Falta el pedido a facturar.' }, 400)
     }
