@@ -25,8 +25,13 @@ const Aviso = ({ tono, icon: Icon, children }) => (
  * avisa al padre vía onActualizado para que recargue el pedido -- mismo
  * patrón que DispatchStatusControl. Pide una segunda confirmación antes de
  * ejecutar: emitir o anular un documento ante la DIAN es irreversible.
+ *
+ * Dos variantes, como DispatchStatusControl: "detalle" (aviso + botón, en la
+ * ficha del pedido) y "fila" (solo el botón, compacto, para listados como la
+ * cola de facturación, que ya muestran el motivo en su propia columna).
  */
-export const FacturaIngefactControl = ({ pedido, onActualizado }) => {
+export const FacturaIngefactControl = ({ pedido, onActualizado, variante = "detalle" }) => {
+  const esFila = variante === "fila";
   const [confirmando, setConfirmando] = useState(false);
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState("");
@@ -91,6 +96,7 @@ export const FacturaIngefactControl = ({ pedido, onActualizado }) => {
   }[estado.aviso];
 
   if (!estado.accion) {
+    if (esFila) return null;
     if (aviso) return aviso;
     return (
       <p className="text-xs text-slate-400 italic px-1">
@@ -107,14 +113,16 @@ export const FacturaIngefactControl = ({ pedido, onActualizado }) => {
   const IconoAccion = esReintento ? RotateCcw : FileText;
 
   return (
-    <div className="flex flex-col items-end gap-1.5 w-full sm:w-auto">
-      {aviso}
+    <div className={`flex flex-col gap-1.5 w-full sm:w-auto ${esFila ? "items-stretch sm:items-end" : "items-end"}`}>
+      {!esFila && aviso}
       <div className="flex items-center gap-2 w-full sm:w-auto">
         <button
           type="button"
           onClick={handleClick}
           disabled={cargando}
-          className={`flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-medium text-sm transition-colors shadow-sm disabled:opacity-50 flex items-center justify-center gap-2 ${
+          className={`flex-1 sm:flex-none font-medium transition-colors shadow-sm disabled:opacity-50 flex items-center justify-center gap-2 whitespace-nowrap ${
+            esFila ? "px-3 py-1.5 rounded-lg text-xs" : "px-4 py-2.5 rounded-xl text-sm"
+          } ${
             confirmando
               ? "bg-emerald-600 hover:bg-emerald-700 text-white"
               : "bg-slate-800 hover:bg-slate-900 text-white"

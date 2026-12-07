@@ -12,6 +12,7 @@ import {
   FileBarChart,
   Settings,
   ClipboardCheck,
+  ReceiptText,
 } from "lucide-react";
 import { ROLES_MODULO } from "../../../config/roles";
 
@@ -263,6 +264,37 @@ export const SECCIONES_AYUDA = [
           "Si hay un límite de facturación y se alcanzó, el pedido muestra «Factura no enviada automáticamente» con el motivo: puedes emitirla igual con «Enviar Factura», que no tiene límite.",
           "Al anular o devolver un pedido facturado, la factura se anula con una nota crédito.",
           "Emitir o anular una factura ante la DIAN no se puede deshacer.",
+          "Para ver todas las facturas pendientes juntas, usa «Cola de Facturación» en el menú.",
+        ],
+      },
+    ],
+  },
+  {
+    id: "cola-facturacion",
+    titulo: "Cola de Facturación",
+    icono: ReceiptText,
+    ruta: "/facturacion/cola",
+    roles: ROLES_MODULO.COLA_FACTURACION,
+    resumen: "Saber qué facturas se están enviando solas y cuáles toca enviar a mano.",
+    bloques: [
+      {
+        titulo: "Leer la cola",
+        notas: [
+          "Arriba ves si la facturación automática está encendida y cuánto va del límite de facturación del periodo.",
+          "Las cuatro tarjetas muestran cuántos pedidos y cuánto dinero hay en cada grupo; toca una para ver sus pedidos.",
+          "«Requiere atención»: el sistema no los va a enviar solo (un error que no se reintenta, intentos agotados, un envío que quedó sin respuesta, o una factura que hay que anular). Es la que hay que revisar.",
+          "«En cola»: el sistema los está enviando solo, uno a la vez. No hace falta hacer nada.",
+          "«Por límite»: la facturación automática los saltó porque se llegó al límite. Se envían a mano solo si se decide facturarlos.",
+          "«Sin intento»: entregados sin factura que nunca se intentaron enviar (por ejemplo, cuando la facturación automática estaba apagada).",
+          "La lista se actualiza sola mientras la cola se vacía; también puedes usar «Actualizar».",
+        ],
+      },
+      {
+        titulo: "Enviar o anular a mano",
+        notas: [
+          "En los grupos que lo permiten, cada pedido tiene su botón «Enviar Factura», «Reintentar factura» o «Reintentar anulación». Confirma con un segundo clic.",
+          "Si un envío dice que quedó sin respuesta, revisa primero en IngeFact si la factura ya salió antes de reintentar.",
+          "El número del pedido abre su detalle completo.",
         ],
       },
     ],

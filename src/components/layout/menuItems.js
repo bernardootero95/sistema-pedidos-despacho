@@ -24,6 +24,7 @@ import {
   ClipboardCheck,
   PackageCheck,
   Tags,
+  ReceiptText,
 } from "lucide-react";
 import { ROLES_MODULO } from "../../config/roles";
 
@@ -57,6 +58,12 @@ export const MENU_ITEMS = [
     label: "Órdenes de Despacho",
     icon: Truck,
     roles: ROLES_MODULO.DESPACHOS,
+  },
+  {
+    path: "/facturacion/cola",
+    label: "Cola de Facturación",
+    icon: ReceiptText,
+    roles: ROLES_MODULO.COLA_FACTURACION,
   },
   {
     path: "/despachos/mi-ruta",
