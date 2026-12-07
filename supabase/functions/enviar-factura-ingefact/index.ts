@@ -449,11 +449,29 @@ async function ejecutar(
   }
 }
 
-// Procesa la cola de errores pasajeros de la emisión automática, de a un
-// pedido a la vez (IngeFact acepta un envío a la vez por empresa). La llama
-// reintentar_facturacion_ingefact() cada 2 minutos vía pg_cron. Los pedidos
-// ya tienen su cupo reservado (ingefact_cupo_desde): no vuelven a pasar por
-// el límite ni suman en el día en que por fin se emiten.
+// Un pedido «encolado» que nadie tomó en este tiempo se da por perdido (la
+// llamada de pg_net se cayó antes de que la función lo tomara). Debe superar
+// el timeout de 60 s de esa llamada para no adelantarse a una que va lenta.
+const MINUTOS_ENCOLADO_PERDIDO = 3
+
+// Qué operación le corresponde hoy a un pedido según su estado (misma regla
+// que trg_encolar_operacion_ingefact). null = ya no le corresponde ninguna.
+function accionPendiente(pedido: any, automatica: boolean): Accion | null {
+  const facturaVigente = !!pedido.ingefact_factura_id && !pedido.ingefact_anulado_en
+  if (pedido.estado === 'entregado' && !facturaVigente) return automatica ? 'facturar' : null
+  if (pedido.estado !== 'entregado' && facturaVigente) return 'anular'
+  return null
+}
+
+// Procesa la cola de la facturación automática, de a un pedido a la vez
+// (IngeFact acepta un envío a la vez por empresa). La llama
+// reintentar_facturacion_ingefact() cada 2 minutos vía pg_cron. Toma:
+//   - Encolados perdidos: el trigger pidió la operación pero la función nunca
+//     la tomó (nada se envió a IngeFact). Primero, por ser los más nuevos y
+//     los que nunca se intentaron.
+//   - Errores de «envío en curso» de la emisión automática. Ya tienen su cupo
+//     reservado (ingefact_cupo_desde): no vuelven a pasar por el límite ni
+//     suman en el día en que por fin se emiten.
 async function reintentarPendientes(supabaseAdmin: SupabaseClient) {
   const inicio = Date.now()
 
@@ -461,24 +479,55 @@ async function reintentarPendientes(supabaseAdmin: SupabaseClient) {
     .from('configuracion_sistema')
     .select('facturacion_automatica_activo')
     .single()
-  if (!config?.facturacion_automatica_activo) return { procesados: 0, facturados: 0 }
+  const automatica = !!config?.facturacion_automatica_activo
 
-  const { data: pendientes, error } = await supabaseAdmin
+  const columnas = 'id, estado, ingefact_factura_id, ingefact_anulado_en, ingefact_reintentos'
+  const limiteEncolado = new Date(Date.now() - MINUTOS_ENCOLADO_PERDIDO * 60_000).toISOString()
+
+  const { data: encolados, error: encoladosError } = await supabaseAdmin
     .from('pedidos_cabecera')
-    .select('id, ingefact_reintentos')
-    .eq('ingefact_estado', 'error_facturacion')
-    .eq('ingefact_reintentable', true)
-    .eq('estado', 'entregado')
+    .select(columnas)
+    .eq('ingefact_estado', 'encolado')
     .is('eliminado', null)
+    .lt('actualizado', limiteEncolado)
     .lt('ingefact_reintentos', MAX_REINTENTOS_AUTOMATICOS)
     .order('actualizado', { ascending: true })
     .limit(LOTE_REINTENTOS)
-  if (error) throw new IngefactError(500, error.message)
+  if (encoladosError) throw new IngefactError(500, encoladosError.message)
+
+  let reintentables: any[] = []
+  if (automatica) {
+    const { data, error } = await supabaseAdmin
+      .from('pedidos_cabecera')
+      .select(columnas)
+      .eq('ingefact_estado', 'error_facturacion')
+      .eq('ingefact_reintentable', true)
+      .eq('estado', 'entregado')
+      .is('eliminado', null)
+      .lt('ingefact_reintentos', MAX_REINTENTOS_AUTOMATICOS)
+      .order('actualizado', { ascending: true })
+      .limit(LOTE_REINTENTOS)
+    if (error) throw new IngefactError(500, error.message)
+    reintentables = data || []
+  }
 
   let procesados = 0
-  let facturados = 0
-  for (const pendiente of pendientes || []) {
+  let exitosos = 0
+  for (const pendiente of [...(encolados || []), ...reintentables]) {
     if (Date.now() - inicio > PRESUPUESTO_REINTENTOS_MS) break
+
+    const accion = accionPendiente(pendiente, automatica)
+    if (!accion) {
+      // Encolado que ya no aplica (ej. se apagó la facturación automática, o
+      // el pedido volvió a entregarse antes de anular su factura).
+      const facturaVigente = !!pendiente.ingefact_factura_id && !pendiente.ingefact_anulado_en
+      await supabaseAdmin
+        .from('pedidos_cabecera')
+        .update({ ingefact_estado: facturaVigente ? 'facturada' : null })
+        .eq('id', pendiente.id)
+        .eq('ingefact_estado', 'encolado')
+      continue
+    }
 
     await supabaseAdmin
       .from('pedidos_cabecera')
@@ -487,17 +536,17 @@ async function reintentarPendientes(supabaseAdmin: SupabaseClient) {
 
     procesados++
     try {
-      await ejecutar(supabaseAdmin, pendiente.id, 'facturar', false, true)
-      facturados++
+      await ejecutar(supabaseAdmin, pendiente.id, accion, false, true)
+      exitosos++
     } catch (error) {
-      console.error('Reintento de facturación fallido', pendiente.id, error)
+      console.error('Reintento de operación IngeFact fallido', pendiente.id, accion, error)
     }
-    await reconciliar(supabaseAdmin, pendiente.id, 'facturar').catch((error) => {
+    await reconciliar(supabaseAdmin, pendiente.id, accion).catch((error) => {
       console.error('No se pudo reconciliar la facturación del pedido', pendiente.id, error)
     })
   }
 
-  return { procesados, facturados }
+  return { procesados, exitosos }
 }
 
 // Si el estado del pedido cambió mientras la operación estaba en curso (ej.
