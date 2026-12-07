@@ -37,6 +37,10 @@ export const ROLES_MODULO = {
   DESPACHOS: ["soporte", "gerencia", "despachador"],
   MI_RUTA: ["repartidor"],
   INFORMES: ["soporte", "gerencia"],
+  // Cola de facturación electrónica: mismos roles que pueden enviar/anular
+  // facturas a mano (Edge Function enviar-factura-ingefact) y que valida el
+  // RPC obtener_cola_facturacion_ingefact.
+  COLA_FACTURACION: ["soporte", "gerencia"],
   // Cotizaciones: mismos roles que pueden escribirlas en el servidor
   // (crear/anular/convertir_cotizacion_*). Ampliar aquí y en esos RPC/RLS.
   COTIZACIONES: ["soporte", "gerencia"],

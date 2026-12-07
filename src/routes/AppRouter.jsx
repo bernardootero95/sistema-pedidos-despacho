@@ -175,6 +175,11 @@ const PurchaseDetailsPage = lazyPagina(() =>
     default: m.PurchaseDetailsPage,
   })),
 );
+const InvoiceQueuePage = lazyPagina(() =>
+  import("../modules/invoicing/pages/InvoiceQueuePage").then((m) => ({
+    default: m.InvoiceQueuePage,
+  })),
+);
 
 const HelpPage = lazyPagina(() =>
   import("../modules/help/pages/HelpPage").then((m) => ({
@@ -276,6 +281,10 @@ export const AppRouter = () => {
             </Route>
             <Route element={<RoleGuard roles={ROLES_MODULO.MI_RUTA} />}>
               <Route path="/despachos/mi-ruta" element={<RepartidorRoutePage />} />
+            </Route>
+
+            <Route element={<RoleGuard roles={ROLES_MODULO.COLA_FACTURACION} />}>
+              <Route path="/facturacion/cola" element={<InvoiceQueuePage />} />
             </Route>
 
             {/* Módulo de Compras */}
