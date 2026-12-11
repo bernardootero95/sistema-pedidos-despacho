@@ -30,6 +30,17 @@ import {
 
 const SIN_PRECIOS_PERSONALIZADOS = [];
 
+/** Agrupa filas por producto_id en un Map (mantiene el orden de llegada). */
+const agruparPorProducto = (filas) => {
+  const agrupados = new Map();
+  filas.forEach((fila) => {
+    const lista = agrupados.get(fila.producto_id) ?? [];
+    lista.push(fila);
+    agrupados.set(fila.producto_id, lista);
+  });
+  return agrupados;
+};
+
 /**
  * Íconos que marcan si el producto tiene precios especiales configurados
  * (franjas al por mayor y/o precios diferenciados) — solo indicador visual,
@@ -72,6 +83,7 @@ const formatCurrency = (amount) => {
 const ProductDetailsModal = ({
   product,
   preciosPersonalizados,
+  mayoristas,
   mostrarCosto,
   onClose,
   onVerHistorial,
@@ -190,6 +202,28 @@ const ProductDetailsModal = ({
                   </p>
                 </div>
               ))}
+              {mayoristas.length > 0 && (
+                <div className="pt-2 border-t border-emerald-200/50 mt-2">
+                  <p className="text-[10px] font-bold text-slate-400 uppercase mb-1 flex items-center gap-1">
+                    <Layers className="w-3 h-3 shrink-0" /> Precio al por mayor
+                  </p>
+                  <ul className="space-y-0.5">
+                    {mayoristas.map((franja) => (
+                      <li
+                        key={franja.cantidad_minima}
+                        className="flex items-center justify-between gap-2"
+                      >
+                        <span className="text-xs text-slate-600">
+                          Desde {Number(franja.cantidad_minima)} und.
+                        </span>
+                        <span className="font-bold text-purple-700">
+                          {formatCurrency(franja.precio)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               <div className="pt-2 border-t border-emerald-200/50 mt-2">
                 <p className="text-[10px] font-bold text-slate-400 uppercase mb-0.5">
                   Stock Disponible
@@ -267,52 +301,37 @@ export const ProductsPage = () => {
   const [productToViewHistory, setProductToViewHistory] = useState(null);
   const [isImportOpen, setIsImportOpen] = useState(false);
 
-  // Set de producto_id con al menos una franja de mayorista activa, solo
-  // para pintar el indicador en la lista — independiente de la paginación
-  // de productos porque son todas las franjas del catálogo, no por página.
-  const [productosConMayorista, setProductosConMayorista] = useState(
-    new Set(),
-  );
-
-  // Precios diferenciados agrupados por producto_id, misma idea que arriba:
-  // catálogo completo, no por página.
+  // Franjas de mayorista y precios diferenciados agrupados por producto_id,
+  // para el indicador de la lista y la ficha — independientes de la
+  // paginación porque son de todo el catálogo, no por página.
+  const [mayoristasPorProducto, setMayoristasPorProducto] = useState(new Map());
   const [preciosPersonalizadosPorProducto, setPreciosPersonalizadosPorProducto] =
     useState(new Map());
 
   const cargarPreciosEspeciales = () => {
-    // Indicadores secundarios: si fallan, simplemente no se muestran. Las
-    // franjas de mayorista solo las lee soporte/gerencia (RLS): en solo
-    // lectura ni se piden.
-    if (!soloLectura) {
-      productService
-        .getTodosPreciosMayoristas()
-        .then((tiers) =>
-          setProductosConMayorista(new Set(tiers.map((t) => t.producto_id))),
-        )
-        .catch(() => {});
-    }
+    // Secundarios: si fallan, o la RLS no deja leerlos (p. ej. despachador
+    // no lee franjas de mayorista), simplemente no se muestran.
+    productService
+      .getTodosPreciosMayoristas()
+      .then((filas) => setMayoristasPorProducto(agruparPorProducto(filas)))
+      .catch(() => {});
 
     productService
       .getTodosPreciosPersonalizados()
-      .then((filas) => {
-        const agrupados = new Map();
-        filas.forEach((fila) => {
-          const lista = agrupados.get(fila.producto_id) ?? [];
-          lista.push(fila);
-          agrupados.set(fila.producto_id, lista);
-        });
-        setPreciosPersonalizadosPorProducto(agrupados);
-      })
+      .then((filas) =>
+        setPreciosPersonalizadosPorProducto(agruparPorProducto(filas)),
+      )
       .catch(() => {});
   };
 
-  // soloLectura sale del rol, que no cambia durante la sesión: en la práctica
-  // corre una sola vez, igual que antes.
-  useEffect(cargarPreciosEspeciales, [soloLectura]);
+  useEffect(cargarPreciosEspeciales, []);
 
   const preciosPersonalizadosDe = (productoId) =>
     preciosPersonalizadosPorProducto.get(productoId) ??
     SIN_PRECIOS_PERSONALIZADOS;
+
+  const mayoristasDe = (productoId) =>
+    mayoristasPorProducto.get(productoId) ?? SIN_PRECIOS_PERSONALIZADOS;
 
   const handleImportSuccess = () => {
     setIsImportOpen(false);
@@ -396,6 +415,7 @@ export const ProductsPage = () => {
         preciosPersonalizados={
           productToView ? preciosPersonalizadosDe(productToView.id) : []
         }
+        mayoristas={productToView ? mayoristasDe(productToView.id) : []}
         mostrarCosto={!soloLectura}
         onClose={() => setProductToView(null)}
         onVerHistorial={setProductToViewHistory}
@@ -474,7 +494,7 @@ export const ProductsPage = () => {
                   <h4 className="font-bold text-slate-900 text-sm leading-snug flex items-center flex-wrap">
                     {product.nombre}
                     <BadgesPreciosEspeciales
-                      tieneMayorista={productosConMayorista.has(product.id)}
+                      tieneMayorista={mayoristasDe(product.id).length > 0}
                       preciosPersonalizados={preciosPersonalizadosDe(product.id)}
                     />
                   </h4>
@@ -572,7 +592,7 @@ export const ProductsPage = () => {
                     <p className="font-bold text-slate-900 flex items-center flex-wrap">
                       {product.nombre}
                       <BadgesPreciosEspeciales
-                        tieneMayorista={productosConMayorista.has(product.id)}
+                        tieneMayorista={mayoristasDe(product.id).length > 0}
                         preciosPersonalizados={preciosPersonalizadosDe(product.id)}
                       />
                     </p>

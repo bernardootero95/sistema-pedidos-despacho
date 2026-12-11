@@ -686,7 +686,7 @@ export const SECCIONES_AYUDA = [
         ],
         notas: [
           "Se suman a lo que ya permite su rol, solo para esa persona; no cambian el rol ni a los demás usuarios.",
-          "«Consultar catálogo de productos» le muestra el catálogo con precios y stock, sin costos y sin poder editar.",
+          "«Consultar catálogo de productos» le muestra el catálogo con stock y todos los precios (base, diferenciados y al por mayor), sin costos y sin poder editar.",
           "El usuario ve el cambio la próxima vez que inicie sesión o recargue la página.",
           "Soporte y gerencia ya tienen todos los permisos, y nadie puede cambiar los suyos propios.",
         ],

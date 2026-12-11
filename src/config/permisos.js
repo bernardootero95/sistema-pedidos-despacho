@@ -19,7 +19,7 @@ export const CATALOGO_PERMISOS = [
     valor: PERMISOS.PRODUCTOS_CONSULTAR,
     etiqueta: "Consultar catálogo de productos",
     descripcion:
-      "Ver el catálogo con precios y stock, en solo lectura. No muestra costos ni permite editar.",
+      "Ver el catálogo con stock y todos los precios (base, diferenciados y al por mayor), en solo lectura. No muestra costos ni permite editar.",
     rolesBase: ROLES_MODULO.PRODUCTOS,
   },
 ];
