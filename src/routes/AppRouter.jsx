@@ -5,6 +5,7 @@ import { LoginPage } from "../modules/auth/pages/LoginPage";
 import { MainLayout } from "../components/layout/MainLayout";
 import { RoleGuard } from "./RoleGuard";
 import { ROLES_MODULO } from "../config/roles";
+import { PERMISOS } from "../config/permisos";
 import { lazyPagina } from "../config/lazyPagina";
 import { Loader2 } from "lucide-react";
 
@@ -235,7 +236,14 @@ export const AppRouter = () => {
             <Route element={<RoleGuard roles={ROLES_MODULO.CLIENTES} />}>
               <Route path="/clientes" element={<ClientsPage />} />
             </Route>
-            <Route element={<RoleGuard roles={ROLES_MODULO.PRODUCTOS} />}>
+            <Route
+              element={
+                <RoleGuard
+                  roles={ROLES_MODULO.PRODUCTOS}
+                  permiso={PERMISOS.PRODUCTOS_CONSULTAR}
+                />
+              }
+            >
               <Route path="/productos" element={<ProductsPage />} />
             </Route>
             <Route element={<RoleGuard roles={ROLES_MODULO.TIPOS_PRECIO} />}>

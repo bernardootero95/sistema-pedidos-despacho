@@ -68,4 +68,15 @@ describe("getMenuVisible", () => {
 
     expect(etiquetas(menu)).toEqual(["Panel Principal", "Mi Ruta de Hoy", "Instructivo"]);
   });
+
+  it("vendedor con permiso de consultar catálogo ve el Catálogo de Productos", () => {
+    expect(etiquetas(getMenuVisible(MENU_ITEMS, "vendedor"))).not.toContain(
+      "Catálogo de Productos",
+    );
+
+    const menu = getMenuVisible(MENU_ITEMS, "vendedor", ["productos.consultar"]);
+
+    expect(etiquetas(menu)).toContain("Catálogo de Productos");
+    expect(etiquetas(menu)).not.toContain("Compras");
+  });
 });

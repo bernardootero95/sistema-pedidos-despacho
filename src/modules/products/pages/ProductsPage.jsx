@@ -7,6 +7,7 @@ import { PurchaseCostHistoryModal } from "../../purchases/components/PurchaseCos
 import { useAuth } from "../../../context/useAuth";
 import { useToast } from "../../../context/useToast";
 import { usePaginatedList } from "../../../hooks/usePaginatedList";
+import { ROLES_MODULO } from "../../../config/roles";
 import {
   Package,
   Search,
@@ -71,6 +72,7 @@ const formatCurrency = (amount) => {
 const ProductDetailsModal = ({
   product,
   preciosPersonalizados,
+  mostrarCosto,
   onClose,
   onVerHistorial,
 }) => {
@@ -201,26 +203,28 @@ const ProductDetailsModal = ({
                   )}
                 </p>
               </div>
-              <div className="pt-2 border-t border-emerald-200/50 mt-2 flex items-center justify-between gap-2">
-                <div>
-                  <p className="text-[10px] font-bold text-slate-400 uppercase mb-0.5">
-                    Costo Promedio
-                  </p>
-                  <p className="text-base font-black text-slate-800">
-                    {product.ultimo_costo != null
-                      ? formatCurrency(product.ultimo_costo)
-                      : "Sin compras registradas"}
-                  </p>
+              {mostrarCosto && (
+                <div className="pt-2 border-t border-emerald-200/50 mt-2 flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-[10px] font-bold text-slate-400 uppercase mb-0.5">
+                      Costo Promedio
+                    </p>
+                    <p className="text-base font-black text-slate-800">
+                      {product.ultimo_costo != null
+                        ? formatCurrency(product.ultimo_costo)
+                        : "Sin compras registradas"}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onVerHistorial(product)}
+                    title="Ver historial de compras"
+                    className="p-2 text-slate-400 hover:text-primary hover:bg-white rounded-lg transition-colors shrink-0"
+                  >
+                    <History className="w-4 h-4" />
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => onVerHistorial(product)}
-                  title="Ver historial de compras"
-                  className="p-2 text-slate-400 hover:text-primary hover:bg-white rounded-lg transition-colors shrink-0"
-                >
-                  <History className="w-4 h-4" />
-                </button>
-              </div>
+              )}
             </div>
           </div>
         </div>
@@ -237,6 +241,9 @@ export const ProductsPage = () => {
   // ficha completa (stock, código, impuestos, eliminar) sigue siendo
   // exclusiva de soporte/gerencia.
   const puedeGestionCompleta = ["soporte", "gerencia"].includes(user?.rol);
+  // Quien entra solo por el permiso adicional "consultar catálogo" (no por
+  // su rol) ve precios y stock, pero no edita ni ve costos.
+  const soloLectura = !ROLES_MODULO.PRODUCTOS.includes(user?.rol);
   const {
     items: productos,
     setItems: setProductos,
@@ -273,13 +280,17 @@ export const ProductsPage = () => {
     useState(new Map());
 
   const cargarPreciosEspeciales = () => {
-    // Indicadores secundarios: si fallan, simplemente no se muestran.
-    productService
-      .getTodosPreciosMayoristas()
-      .then((tiers) =>
-        setProductosConMayorista(new Set(tiers.map((t) => t.producto_id))),
-      )
-      .catch(() => {});
+    // Indicadores secundarios: si fallan, simplemente no se muestran. Las
+    // franjas de mayorista solo las lee soporte/gerencia (RLS): en solo
+    // lectura ni se piden.
+    if (!soloLectura) {
+      productService
+        .getTodosPreciosMayoristas()
+        .then((tiers) =>
+          setProductosConMayorista(new Set(tiers.map((t) => t.producto_id))),
+        )
+        .catch(() => {});
+    }
 
     productService
       .getTodosPreciosPersonalizados()
@@ -295,7 +306,9 @@ export const ProductsPage = () => {
       .catch(() => {});
   };
 
-  useEffect(cargarPreciosEspeciales, []);
+  // soloLectura sale del rol, que no cambia durante la sesión: en la práctica
+  // corre una sola vez, igual que antes.
+  useEffect(cargarPreciosEspeciales, [soloLectura]);
 
   const preciosPersonalizadosDe = (productoId) =>
     preciosPersonalizadosPorProducto.get(productoId) ??
@@ -383,6 +396,7 @@ export const ProductsPage = () => {
         preciosPersonalizados={
           productToView ? preciosPersonalizadosDe(productToView.id) : []
         }
+        mostrarCosto={!soloLectura}
         onClose={() => setProductToView(null)}
         onVerHistorial={setProductToViewHistory}
       />
@@ -398,7 +412,9 @@ export const ProductsPage = () => {
             <span>Inventario y Productos</span>
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Administración de catálogo, stock e impuestos (DIAN).
+            {soloLectura
+              ? "Consulta de catálogo, precios y stock."
+              : "Administración de catálogo, stock e impuestos (DIAN)."}
           </p>
         </div>
         <div className="flex flex-col sm:flex-row gap-2 sm:gap-3">
@@ -501,13 +517,15 @@ export const ProductsPage = () => {
                   >
                     <Eye className="w-4 h-4" />
                   </button>
-                  <button
-                    onClick={() => handleEditar(product)}
-                    title={puedeGestionCompleta ? "Editar" : "Editar precios"}
-                    className="p-2 text-primary hover:bg-primary/10 bg-primary/5 rounded-lg"
-                  >
-                    <Edit className="w-4 h-4" />
-                  </button>
+                  {!soloLectura && (
+                    <button
+                      onClick={() => handleEditar(product)}
+                      title={puedeGestionCompleta ? "Editar" : "Editar precios"}
+                      className="p-2 text-primary hover:bg-primary/10 bg-primary/5 rounded-lg"
+                    >
+                      <Edit className="w-4 h-4" />
+                    </button>
+                  )}
                   {puedeGestionCompleta && (
                     <button
                       onClick={() => handleEliminar(product.id, product.nombre)}
@@ -624,13 +642,15 @@ export const ProductsPage = () => {
                           )}
                         </button>
                       )}
-                      <button
-                        onClick={() => handleEditar(product)}
-                        title={puedeGestionCompleta ? "Editar" : "Editar precios"}
-                        className="p-2 text-slate-400 hover:text-primary hover:bg-primary/10 rounded-lg transition-colors"
-                      >
-                        <Edit className="w-4 h-4" />
-                      </button>
+                      {!soloLectura && (
+                        <button
+                          onClick={() => handleEditar(product)}
+                          title={puedeGestionCompleta ? "Editar" : "Editar precios"}
+                          className="p-2 text-slate-400 hover:text-primary hover:bg-primary/10 rounded-lg transition-colors"
+                        >
+                          <Edit className="w-4 h-4" />
+                        </button>
+                      )}
                       {puedeGestionCompleta && (
                         <button
                           onClick={() =>

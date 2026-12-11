@@ -23,7 +23,11 @@ export const MainLayout = () => {
     navigate("/login");
   };
 
-  const visibleMenuItems = getMenuVisible(MENU_ITEMS, user?.rol);
+  const visibleMenuItems = getMenuVisible(
+    MENU_ITEMS,
+    user?.rol,
+    user?.permisosAdicionales,
+  );
 
   // Soporte nunca se bloquea: es quien reactiva la empresa.
   if (suscripcion?.bloqueado && user?.rol !== "soporte") {

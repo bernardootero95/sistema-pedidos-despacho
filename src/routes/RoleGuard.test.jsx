@@ -6,11 +6,11 @@ import { useAuth } from "../context/useAuth";
 
 vi.mock("../context/useAuth", () => ({ useAuth: vi.fn() }));
 
-const renderConGuard = (roles, initialPath = "/protegido") => {
+const renderConGuard = (roles, initialPath = "/protegido", permiso) => {
   return render(
     <MemoryRouter initialEntries={[initialPath]}>
       <Routes>
-        <Route element={<RoleGuard roles={roles} />}>
+        <Route element={<RoleGuard roles={roles} permiso={permiso} />}>
           <Route path="/protegido" element={<div>Contenido protegido</div>} />
         </Route>
         <Route path="/dashboard" element={<div>Panel Principal</div>} />
@@ -53,6 +53,24 @@ describe("RoleGuard", () => {
     useAuth.mockReturnValue({ user: { rol: "Vendedor" } });
 
     renderConGuard(["vendedor"]);
+
+    expect(screen.getByText("Panel Principal")).toBeInTheDocument();
+  });
+
+  it("autoriza por permiso adicional aunque el rol no esté en la lista", () => {
+    useAuth.mockReturnValue({
+      user: { rol: "vendedor", permisosAdicionales: ["productos.consultar"] },
+    });
+
+    renderConGuard(["soporte", "gerencia"], "/protegido", "productos.consultar");
+
+    expect(screen.getByText("Contenido protegido")).toBeInTheDocument();
+  });
+
+  it("no autoriza si el usuario no tiene el permiso que pide la ruta", () => {
+    useAuth.mockReturnValue({ user: { rol: "vendedor", permisosAdicionales: [] } });
+
+    renderConGuard(["soporte", "gerencia"], "/protegido", "productos.consultar");
 
     expect(screen.getByText("Panel Principal")).toBeInTheDocument();
   });
