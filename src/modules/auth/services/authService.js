@@ -41,10 +41,12 @@ export const authService = {
    * Obtiene el perfil vinculado al usuario de Supabase y su rol activo
    */
   async getPerfilCompleto(userId) {
-    const { data: perfil, error: errorPerfil } = await supabase
-      .from("perfiles")
-      .select(
-        `
+    const [{ data: perfil, error: errorPerfil }, permisosAdicionales] =
+      await Promise.all([
+        supabase
+          .from("perfiles")
+          .select(
+            `
         id,
         nombre_usuario,
         nombre_completo,
@@ -54,9 +56,11 @@ export const authService = {
           permisos
         )
       `,
-      )
-      .eq("id", userId)
-      .single();
+          )
+          .eq("id", userId)
+          .single(),
+        this.getPermisosAdicionales(userId),
+      ]);
 
     if (errorPerfil)
       throw new Error(
@@ -71,7 +75,30 @@ export const authService = {
       nombre_completo: perfil.nombre_completo,
       rol: perfil.roles.nombre,
       permisos: perfil.roles.permisos,
+      permisosAdicionales,
     };
+  },
+
+  /**
+   * Permisos que gerencia/soporte le concedieron al usuario además de su rol
+   * (perfiles_permisos). Si la consulta falla se sigue sin ellos: el login
+   * no debe caerse por un permiso extra, y el servidor valida igual.
+   *
+   * @returns {Promise<string[]>}
+   */
+  async getPermisosAdicionales(userId) {
+    const { data, error } = await supabase
+      .from("perfiles_permisos")
+      .select("permiso")
+      .eq("perfil_id", userId)
+      .eq("estado", true)
+      .is("eliminado", null);
+
+    if (error) {
+      console.error("[AuthService] No se pudieron cargar los permisos adicionales:", error.message);
+      return [];
+    }
+    return (data || []).map((fila) => fila.permiso);
   },
 
   /**

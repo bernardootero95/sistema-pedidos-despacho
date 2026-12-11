@@ -27,10 +27,11 @@ import {
   ReceiptText,
 } from "lucide-react";
 import { ROLES_MODULO } from "../../config/roles";
+import { PERMISOS, tieneAcceso } from "../../config/permisos";
 
 /**
  * Estructura del menú lateral. Cada entrada es un enlace
- * ({ path, label, icon, roles }) o un grupo desplegable
+ * ({ path, label, icon, roles, permiso? }) o un grupo desplegable
  * ({ key, label, icon, children }); los grupos no tienen `roles` propios:
  * se muestran si el rol actual ve al menos uno de sus hijos.
  */
@@ -76,6 +77,7 @@ export const MENU_ITEMS = [
     label: "Catálogo de Productos",
     icon: Package,
     roles: ROLES_MODULO.PRODUCTOS,
+    permiso: PERMISOS.PRODUCTOS_CONSULTAR,
   },
   {
     path: "/compras",
@@ -204,17 +206,20 @@ export const MENU_ITEMS = [
 ];
 
 /**
- * Filtra el menú según el rol: quita los enlaces que el rol no ve, y de los
- * grupos deja solo los hijos visibles (un grupo sin hijos visibles se omite).
+ * Filtra el menú según el rol y los permisos adicionales del usuario: quita
+ * los enlaces que no ve, y de los grupos deja solo los hijos visibles (un
+ * grupo sin hijos visibles se omite).
  */
-export const getMenuVisible = (items, rol) => {
+export const getMenuVisible = (items, rol, permisosAdicionales = []) => {
   if (!rol) return [];
+  const user = { rol, permisosAdicionales };
+  const visible = (item) => tieneAcceso(user, item.roles, item.permiso);
 
   return items.flatMap((item) => {
     if (item.children) {
-      const children = item.children.filter((hijo) => hijo.roles.includes(rol));
+      const children = item.children.filter(visible);
       return children.length > 0 ? [{ ...item, children }] : [];
     }
-    return item.roles.includes(rol) ? [item] : [];
+    return visible(item) ? [item] : [];
   });
 };

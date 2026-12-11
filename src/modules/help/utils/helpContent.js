@@ -679,6 +679,19 @@ export const SECCIONES_AYUDA = [
         ],
       },
       {
+        titulo: "Permisos adicionales",
+        pasos: [
+          "En Gestión de Personal, presiona el escudo con «+» en la fila del usuario.",
+          "Marca las acciones extra que quieres darle y presiona «Guardar Permisos».",
+        ],
+        notas: [
+          "Se suman a lo que ya permite su rol, solo para esa persona; no cambian el rol ni a los demás usuarios.",
+          "«Consultar catálogo de productos» le muestra el catálogo con stock y todos los precios (base, diferenciados y al por mayor), sin costos y sin poder editar.",
+          "El usuario ve el cambio la próxima vez que inicie sesión o recargue la página.",
+          "Soporte y gerencia ya tienen todos los permisos, y nadie puede cambiar los suyos propios.",
+        ],
+      },
+      {
         titulo: "Flota de Vehículos",
         notas: [
           "Registra cada vehículo con su placa, marca, capacidades y el repartidor asignado como conductor.",

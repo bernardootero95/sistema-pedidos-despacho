@@ -157,6 +157,42 @@ export const userService = {
   },
 
   /**
+   * Permisos adicionales vigentes de un usuario (perfiles_permisos). RLS:
+   * gerencia/soporte leen los de cualquiera.
+   *
+   * @returns {Promise<string[]>}
+   */
+  async getPermisosUsuario(userId) {
+    const { data, error } = await supabase
+      .from("perfiles_permisos")
+      .select("permiso")
+      .eq("perfil_id", userId)
+      .eq("estado", true)
+      .is("eliminado", null);
+
+    if (error)
+      throw new Error("Error al cargar los permisos del usuario: " + error.message);
+    return (data || []).map((fila) => fila.permiso);
+  },
+
+  /**
+   * Deja al usuario con exactamente `permisos` como adicionales, vía RPC
+   * transaccional: valida quién llama, el catálogo y que no sea uno mismo.
+   *
+   * @returns {Promise<string[]>} Permisos que quedaron vigentes.
+   */
+  async guardarPermisosUsuario(userId, permisos) {
+    const { data, error } = await supabase.rpc("guardar_permisos_usuario", {
+      p_user_id: userId,
+      p_permisos: permisos,
+    });
+
+    if (error)
+      throw new Error("Error al guardar los permisos: " + error.message);
+    return data || [];
+  },
+
+  /**
    * Restablece la contraseña de cualquier usuario (tenga o no correo real)
    * vía la Edge Function reset-user-password, que verifica del lado del
    * servidor que quien llama sea gerencia/soporte.

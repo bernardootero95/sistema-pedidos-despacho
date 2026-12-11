@@ -2,7 +2,10 @@ import { useState, useEffect } from "react";
 import { userService } from "../services/userService";
 import { UserForm } from "../components/UserForm";
 import { ResetPasswordModal } from "../components/ResetPasswordModal";
+import { UserPermissionsModal } from "../components/UserPermissionsModal";
+import { puedeEditarPermisos } from "../utils/permisosUsuarioValidations";
 import { useToast } from "../../../context/useToast";
+import { useAuth } from "../../../context/useAuth";
 import {
   UserCog,
   Search,
@@ -15,10 +18,24 @@ import {
   MailX,
   Edit,
   KeyRound,
+  ShieldPlus,
 } from "lucide-react";
+
+/** Botón de "Permisos adicionales"; solo si quien mira puede editarlos. */
+const BotonPermisos = ({ usuarioActual, user, onClick }) =>
+  puedeEditarPermisos(usuarioActual, user) ? (
+    <button
+      onClick={() => onClick(user)}
+      title="Permisos adicionales"
+      className="p-2 text-slate-400 hover:text-primary hover:bg-primary/10 rounded-lg transition-colors"
+    >
+      <ShieldPlus className="w-4 h-4" />
+    </button>
+  ) : null;
 
 export const UsersPage = () => {
   const { showError, showSuccess } = useToast();
+  const { user: usuarioActual } = useAuth();
   const [usuarios, setUsuarios] = useState([]);
   const [roles, setRoles] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -31,6 +48,9 @@ export const UsersPage = () => {
 
   // Estado para el modal de restablecer contraseña (Opción B: admin)
   const [userToReset, setUserToReset] = useState(null);
+
+  // Usuario al que se le editan los permisos adicionales.
+  const [userToPermisos, setUserToPermisos] = useState(null);
 
   const cargarDatos = async () => {
     try {
@@ -131,6 +151,17 @@ export const UsersPage = () => {
         />
       )}
 
+      {userToPermisos && (
+        <UserPermissionsModal
+          user={userToPermisos}
+          onSuccess={() => {
+            setUserToPermisos(null);
+            showSuccess("Permisos actualizados.");
+          }}
+          onCancel={() => setUserToPermisos(null)}
+        />
+      )}
+
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 sm:p-6 rounded-xl border border-slate-200 shadow-sm">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-slate-900 flex items-center gap-2">
@@ -227,6 +258,11 @@ export const UsersPage = () => {
                   >
                     <KeyRound className="w-4 h-4" />
                   </button>
+                  <BotonPermisos
+                    usuarioActual={usuarioActual}
+                    user={user}
+                    onClick={setUserToPermisos}
+                  />
                   <button
                     onClick={() => handleToggleEstado(user.id, user.estado)}
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
@@ -310,6 +346,11 @@ export const UsersPage = () => {
                       >
                         <KeyRound className="w-4 h-4" />
                       </button>
+                      <BotonPermisos
+                        usuarioActual={usuarioActual}
+                        user={user}
+                        onClick={setUserToPermisos}
+                      />
                       <button
                         onClick={() => handleToggleEstado(user.id, user.estado)}
                         className={`px-3 py-2 rounded-lg text-xs font-bold transition-colors ${
