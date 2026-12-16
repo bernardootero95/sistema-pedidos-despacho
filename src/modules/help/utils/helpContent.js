@@ -331,6 +331,7 @@ export const SECCIONES_AYUDA = [
         notas: [
           "En el detalle del despacho puedes marcar cada pedido como pendiente, entregado o rechazado, aunque la ruta ya esté completada. Un pedido anulado ya no se puede cambiar.",
           "Al marcar «Rechazado», la mercancía vuelve al inventario. Si corriges el rechazo, se descuenta de nuevo (debe haber stock suficiente).",
+          "Si el pedido rechazado tenía pagos o abonos, se avisa antes y queda registrada la devolución de todo ese dinero. Si después lo marcas «Entregado», se cobra de nuevo.",
           "La pantalla se actualiza sola cuando el repartidor marca entregas desde su celular.",
         ],
       },
@@ -362,7 +363,7 @@ export const SECCIONES_AYUDA = [
         titulo: "Marcar una entrega",
         pasos: [
           "Al entregar, toca «Entregado». Si hay saldo por cobrar, registra cómo pagó el cliente y confirma.",
-          "Si el cliente no recibe el pedido, toca «Rechazado»: el pedido queda como devuelto.",
+          "Si el cliente no recibe el pedido, toca «Rechazado»: el pedido queda como devuelto. Si ya estaba pagado, se avisa que debes devolver el dinero.",
         ],
         notas: [
           "Si te equivocas, avisa al despachador: él puede corregir la entrega desde la oficina.",

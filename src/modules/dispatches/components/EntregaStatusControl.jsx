@@ -5,6 +5,7 @@ import { ETIQUETAS_ESTADO_ENTREGA } from "../utils/dispatchStatus";
 import { useSettings } from "../../../context/useSettings";
 import { CobroEntregaModal } from "./CobroEntregaModal";
 import { cobroEntregaService } from "../services/cobroEntregaService";
+import { confirmarRechazo } from "../utils/rechazoEntrega";
 
 const OPCIONES = [
   { value: "pendiente", Icon: Clock, activo: "bg-slate-600 text-white" },
@@ -50,6 +51,7 @@ export const EntregaStatusControl = ({
 
   const handleClick = async (nuevoEstado) => {
     if (nuevoEstado === estadoEntrega || disabled || cargando) return;
+    if (nuevoEstado === "rechazado" && !confirmarRechazo(pedido)) return;
 
     setCargando(true);
     setError("");
