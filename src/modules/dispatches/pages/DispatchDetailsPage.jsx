@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { dispatchService } from "../services/dispatchService";
+import { esPedidoAnulado } from "../utils/cobroEntrega";
 import { orderService } from "../../orders/services/orderService";
 import { DispatchStatusControl } from "../components/DispatchStatusControl";
 import { EntregaStatusControl } from "../components/EntregaStatusControl";
@@ -264,6 +265,11 @@ export const DispatchDetailsPage = () => {
                 <div>
                   <h3 className="font-semibold text-slate-900 text-sm sm:text-base">
                     Pedido #{item.pedido?.numero_pedido}
+                    {esPedidoAnulado(item.pedido) && (
+                      <span className="ml-2 text-xs font-bold text-red-600">
+                        Anulado
+                      </span>
+                    )}
                   </h3>
                   <p className="text-xs text-slate-500 mt-0.5">
                     {getNombreCliente(item.pedido?.clientes)}
@@ -282,7 +288,7 @@ export const DispatchDetailsPage = () => {
                     despachoPedidoId={item.id}
                     estadoEntrega={item.estado_entrega}
                     pedido={item.pedido}
-                    disabled={despachoAnulado}
+                    disabled={despachoAnulado || esPedidoAnulado(item.pedido)}
                     onUpdated={(resultado) =>
                       handleEntregaActualizada(item.id, resultado)
                     }

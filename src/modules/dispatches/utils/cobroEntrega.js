@@ -3,6 +3,10 @@
  * inmediato: la fuente de verdad es el servidor, ver cobrar_saldo_pedido).
  */
 
+// Un pedido anulado es definitivo: el servidor rechaza cobrarlo o cambiar su
+// entrega (ver actualizar_estado_entrega_pedido_transaccional).
+export const esPedidoAnulado = (pedido) => pedido?.estado === "anulado";
+
 // Lo que aún falta por pagar de un pedido: total - total_pagado.
 export const calcularSaldo = (pedido) =>
   Math.max((Number(pedido?.total) || 0) - (Number(pedido?.total_pagado) || 0), 0);
@@ -29,11 +33,14 @@ export const requiereCobroAlEntregar = (
 /**
  * De los pedidos de un despacho (filas de despachos_pedidos con su `pedido`
  * embebido), los que siguen pendientes de entrega y aún tienen saldo: son los
- * que hay que cobrar al completar la ruta.
+ * que hay que cobrar al completar la ruta. Un pedido anulado no se cobra.
  */
 export const pedidosPorCobrar = (items = []) =>
   items
     .filter(
-      (item) => item.estado_entrega === "pendiente" && tieneSaldoPorCobrar(item.pedido),
+      (item) =>
+        item.estado_entrega === "pendiente" &&
+        !esPedidoAnulado(item.pedido) &&
+        tieneSaldoPorCobrar(item.pedido),
     )
     .map((item) => item.pedido);

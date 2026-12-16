@@ -102,6 +102,7 @@ export const dispatchService = {
         pedido:pedidos_cabecera(
           id,
           numero_pedido,
+          estado,
           total,
           total_pagado,
           clientes(razon_social, primer_nombre, primer_apellido, direccion, telefono)
