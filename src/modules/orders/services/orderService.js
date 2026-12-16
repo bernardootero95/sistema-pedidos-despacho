@@ -328,7 +328,8 @@ export const orderService = {
    * A diferencia del update directo que reemplazó, esta función devuelve al
    * stock las cantidades del pedido ('pendiente', 'despachado' o
    * 'entregado'), evitando que quede descontado para siempre en
-   * `productos.disponible`. Un pedido 'devuelto' no devuelve stock.
+   * `productos.disponible`. Uno 'devuelto' ya lo devolvió al
+   * rechazarse en la entrega.
    */
   async anularPedido(id, motivoAnulacion) {
     const { data, error } = await supabase.rpc("anular_pedido_transaccional", {

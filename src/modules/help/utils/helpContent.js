@@ -95,7 +95,7 @@ export const SECCIONES_AYUDA = [
           "Pendiente: tomado, esperando despacho. Es el único estado en que se puede editar.",
           "Despachado: asignado a una ruta.",
           "Entregado: recibido por el cliente.",
-          "Devuelto: el cliente lo rechazó en la entrega.",
+          "Devuelto: el cliente lo rechazó en la entrega; la mercancía vuelve al inventario.",
           "Anulado: cancelado con un motivo; la mercancía vuelve al inventario. Es definitivo: no puede pasar a otro estado.",
         ],
       },
@@ -209,7 +209,7 @@ export const SECCIONES_AYUDA = [
           "Escribe el motivo de la anulación y confirma.",
         ],
         notas: [
-          "La mercancía vuelve al inventario aunque el pedido ya estuviera «Entregado». Si estaba «Devuelto» (rechazado en la entrega), anularlo no la suma: se ajusta con una toma física.",
+          "La mercancía vuelve al inventario aunque el pedido ya estuviera «Entregado». Si estaba «Devuelto», ya había vuelto al rechazarlo y no se suma otra vez.",
           "Si el pedido tenía pagos registrados, se avisa antes y queda registrada la devolución del dinero al cliente.",
         ],
       },
@@ -330,6 +330,7 @@ export const SECCIONES_AYUDA = [
         titulo: "Corregir la entrega de un pedido",
         notas: [
           "En el detalle del despacho puedes marcar cada pedido como pendiente, entregado o rechazado, aunque la ruta ya esté completada. Un pedido anulado ya no se puede cambiar.",
+          "Al marcar «Rechazado», la mercancía vuelve al inventario. Si corriges el rechazo, se descuenta de nuevo (debe haber stock suficiente).",
           "La pantalla se actualiza sola cuando el repartidor marca entregas desde su celular.",
         ],
       },
