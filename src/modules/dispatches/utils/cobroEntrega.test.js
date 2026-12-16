@@ -53,6 +53,14 @@ describe("pedidosPorCobrar", () => {
     expect(pedidosPorCobrar(items).map((p) => p.id)).toEqual(["a"]);
   });
 
+  it("excluye los pedidos anulados", () => {
+    const items = [
+      { estado_entrega: "pendiente", pedido: { id: "a", estado: "anulado", total: 100, total_pagado: 0 } },
+      { estado_entrega: "pendiente", pedido: { id: "b", estado: "despachado", total: 100, total_pagado: 0 } },
+    ];
+    expect(pedidosPorCobrar(items).map((p) => p.id)).toEqual(["b"]);
+  });
+
   it("tolera una lista vacía", () => {
     expect(pedidosPorCobrar()).toEqual([]);
   });

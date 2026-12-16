@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useAuth } from "../../../context/useAuth";
 import { dispatchService } from "../services/dispatchService";
+import { esPedidoAnulado } from "../utils/cobroEntrega";
 import { EntregaPedidoCard } from "../components/EntregaPedidoCard";
 import { useRealtimeSubscription } from "../../../hooks/useRealtimeSubscription";
 import { Truck, Loader2, PackageOpen, Calendar } from "lucide-react";
@@ -95,7 +96,7 @@ export const RepartidorRoutePage = () => {
     (p) => p.estado_entrega === "entregado",
   ).length;
   const pendientes = pedidos.filter(
-    (p) => p.estado_entrega === "pendiente",
+    (p) => p.estado_entrega === "pendiente" && !esPedidoAnulado(p.pedido),
   ).length;
 
   return (

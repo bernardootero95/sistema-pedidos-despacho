@@ -5,6 +5,7 @@ import { getNombreCliente } from "../../clients/utils/clienteDisplay";
 import { useSettings } from "../../../context/useSettings";
 import { CobroEntregaModal } from "./CobroEntregaModal";
 import { cobroEntregaService } from "../services/cobroEntregaService";
+import { esPedidoAnulado } from "../utils/cobroEntrega";
 
 const formatCurrency = (amount) =>
   new Intl.NumberFormat("es-CO", {
@@ -29,6 +30,7 @@ export const EntregaPedidoCard = ({ item, onActualizado }) => {
 
   const estadoEntrega = item.estado_entrega;
   const cliente = item.pedido?.clientes;
+  const anulado = esPedidoAnulado(item.pedido);
 
   const handleActualizar = async (nuevoEstado) => {
     if (cargando || estadoEntrega === nuevoEstado) return;
@@ -107,6 +109,12 @@ export const EntregaPedidoCard = ({ item, onActualizado }) => {
         </div>
       )}
 
+      {anulado && (
+        <p className="mt-2 text-sm font-bold text-red-600">
+          Pedido anulado: no se entrega ni se cobra.
+        </p>
+      )}
+
       {error && (
         <p className="mt-2 text-xs text-red-500 font-semibold">{error}</p>
       )}
@@ -114,7 +122,7 @@ export const EntregaPedidoCard = ({ item, onActualizado }) => {
       <div className="mt-4 grid grid-cols-2 gap-3">
         <button
           type="button"
-          disabled={cargando}
+          disabled={cargando || anulado}
           onClick={handleEntregado}
           className={`flex flex-col items-center justify-center gap-1.5 py-4 rounded-xl font-bold text-sm transition-colors disabled:opacity-50 ${
             estadoEntrega === "entregado"
@@ -131,7 +139,7 @@ export const EntregaPedidoCard = ({ item, onActualizado }) => {
         </button>
         <button
           type="button"
-          disabled={cargando}
+          disabled={cargando || anulado}
           onClick={() => handleActualizar("rechazado")}
           className={`flex flex-col items-center justify-center gap-1.5 py-4 rounded-xl font-bold text-sm transition-colors disabled:opacity-50 ${
             estadoEntrega === "rechazado"
