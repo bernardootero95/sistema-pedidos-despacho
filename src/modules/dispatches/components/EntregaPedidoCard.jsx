@@ -5,6 +5,7 @@ import { getNombreCliente } from "../../clients/utils/clienteDisplay";
 import { useSettings } from "../../../context/useSettings";
 import { CobroEntregaModal } from "./CobroEntregaModal";
 import { cobroEntregaService } from "../services/cobroEntregaService";
+import { confirmarRechazo } from "../utils/rechazoEntrega";
 import { esPedidoAnulado } from "../utils/cobroEntrega";
 
 const formatCurrency = (amount) =>
@@ -34,6 +35,7 @@ export const EntregaPedidoCard = ({ item, onActualizado }) => {
 
   const handleActualizar = async (nuevoEstado) => {
     if (cargando || estadoEntrega === nuevoEstado) return;
+    if (nuevoEstado === "rechazado" && !confirmarRechazo(item.pedido)) return;
     setCargando(true);
     setError("");
     try {
